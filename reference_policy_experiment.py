@@ -17,7 +17,8 @@ if __name__ == "__main__":
         help="trial to use",
         choices=all_trials,
     )
-    parser.add_argument("--plot", required=False, action="store_true", help="only plot past results")
+
+    parser.add_argument("--plot", required=False, action="store", help="only plot past results")
     parser.add_argument("--recollect", required=False, action="store_true", help="collect results again")
     parser.add_argument(
         "--p",
@@ -26,7 +27,13 @@ if __name__ == "__main__":
         help="if mixing reference policy, how much should the mixed (i.e. uniform) policy be included",
         type=float,
     )
-
+    parser.add_argument(
+        "--iters",
+        required=False,
+        default=100,
+        help="iterations",
+        type=int,
+    )
     args = parser.parse_args()
     from ESCHER import ESCHERSolver, PolicyMixer
     import pyspiel
@@ -52,7 +59,8 @@ if __name__ == "__main__":
         print("saving convs to", convs_path)
 
     ref_policy = None
-    if TRIAL == "true_NE" or TRIAL == "true_NE_warm":
+    solver=None
+    if not args.plot and (TRIAL == "true_NE" or TRIAL == "true_NE_warm"):
         solver = pyspiel.CFRPlusSolver(game)
         print("solving game directly using pyspiel's CFR")
         for i in range(1420):
@@ -64,7 +72,7 @@ if __name__ == "__main__":
         average_policy = solver.average_policy()
         ref_policy = PolicyMixer(average_policy, game=game, uniform_p=args.p)
 
-    iters = 10
+    iters = args.iters
     num_traversals = 500
     num_val_fn_traversals = 500
     regret_train_steps = 200
@@ -131,7 +139,8 @@ if __name__ == "__main__":
                 print("regrets:")
                 for reg in all_regs:
                     print("\t", reg)
-                print(
+                if solver is not None:
+                    print(
                     "solved policy:",
                     solver.average_policy().action_probabilities(sample_state),
                 )
@@ -151,6 +160,8 @@ if __name__ == "__main__":
                 )
             plt.xlabel("Epochs")
             plt.ylabel("exploitability (nash conv)")
+            plt.ylim((0,plt.ylim()[1]))
         plt.legend()
-        plt.show()
+        plt.savefig(args.plot)
+        #plt.show()
         plt.close()
