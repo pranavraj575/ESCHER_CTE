@@ -17,4 +17,12 @@ Instructions for installing both are [here.](https://github.com/indylab/nxdo/blo
 
 For more information about ESCHER, please see [the paper.](https://arxiv.org/abs/2206.04122)
 
-Tested with python 3.11
+Tested with python 3.10
+
+# install 
+
+conda create --name ESCHER_CTE python=3.10 --yes
+conda activate ESCHER_CTE
+pip install uv
+uv pip install -r requirements.txt
+

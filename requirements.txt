@@ -1,4 +1,5 @@
-numpy
-tensorflow
+numpy<2
+tensorflow==2.8
 open_spiel
 matplotlib
+protobuf==3.20.*
