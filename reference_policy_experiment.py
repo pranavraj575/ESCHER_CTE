@@ -35,7 +35,7 @@ if __name__ == "__main__":
         type=int,
     )
     args = parser.parse_args()
-    from ESCHER import ESCHERSolver, PolicyMixer
+    from ESCHER_old_edit import ESCHERSolver, PolicyMixer
     import pyspiel
     import numpy as np
     import matplotlib.pyplot as plt, os
