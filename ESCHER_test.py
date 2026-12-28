@@ -1664,15 +1664,35 @@ class PolicyMixer(policy.Policy):
 if __name__ == "__main__":
     # Quick example how to run on Kuhn
     # Hyperparameters not tuned
+    import sys
+    import argparse
+    p=argparse.ArgumentParser()
+    p.add_argument('--game',default='kuhn_poker',help='game (pyspiel)',type=str)
+    p.add_argument('--iters',default=1000,help='number of iters',type=int)
+    p.add_argument('--num_traversals',default=500,help='num_traversals',type=int)
+    p.add_argument('--num_val_fn_traversals',default=500,help='num_val_fn_traversals',type=int)
+    p.add_argument('--regret_train_steps',default=200,help='regret_train_steps',type=int)
+    p.add_argument('--val_train_steps',default=200,help='val_train_steps',type=int)
+    p.add_argument('--policy_net_train_steps',default=1000,help='policy_net_train_steps',type=int)
+    p.add_argument('--policy_network_layers',default=[256, 128],help='policy_network_layers',type=int,nargs='+')
+    p.add_argument('--regret_network_layers',default=[256, 128],help='regret_network_layers',type=int,nargs='+')
+    p.add_argument('--value_network_layers',default=[256, 128],help='value_network_layers',type=int,nargs='+')
+    p.add_argument('--batch_size_regret',default=256,help='batch_size_regret',type=int)
+    p.add_argument('--batch_size_val',default=256,help='batch_size_val',type=int)
+    p.add_argument('--check_exploitability_every',default=10,help='check_exploitability_every',type=int)
+    p.add_argument('--learning_rate',default=1e-3,help='learning_rate',type=float)
+    p.add_argument('--recollect',help='whether to redo training',action="store_true")
+    p.add_argument('--save',default="./tmp/results/",help='save path',type=str)
+    args=p.parse_args()
 
-    train_device = "cpu"
-    save_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tmp", "results", "kuhn")
+    train_device = 'cpu'
+    save_path = args.save
     os.makedirs(save_path, exist_ok=True)
 
-    game = pyspiel.load_game("kuhn_poker")
+    game = pyspiel.load_game(args.game)
+    print(f'loaded game {game}')
 
-    ref_policy = None
-    if True:
+    if False:
         solver = pyspiel.CFRPlusSolver(game)
         print("solving game directly using pyspiel's CFR")
         for i in range(1000):
@@ -1692,19 +1712,23 @@ if __name__ == "__main__":
         policy_net = PolicyNetwork(embedding_size, policy_network_layers, num_actions)
         ref_policy2 = NetworkReferencePolicy(policy_net=policy_net, game=game)
 
-    iters = 30
-    num_traversals = 500
-    num_val_fn_traversals = 500
-    regret_train_steps = 200
-    val_train_steps = 200
-    policy_net_train_steps = 1000
-    batch_size_regret = 256
-    batch_size_val = 256
+
+    iters = args.iters
+    num_traversals = args.num_traversals
+    num_val_fn_traversals =args.num_val_fn_traversals
+    regret_train_steps =args.regret_train_steps
+    val_train_steps =args.val_train_steps
+    policy_net_train_steps =args.policy_net_train_steps
+    batch_size_regret =args.batch_size_regret
+    batch_size_val =args.batch_size_val
+
+    ref_policy=None
+
     deep_cfr_solver = ESCHERSolver(
         game,
         num_traversals=int(num_traversals),
         num_iterations=iters,
-        check_exploitability_every=10,
+        check_exploitability_every=args.check_exploitability_every,
         compute_exploitability=True,
         regret_network_train_steps=regret_train_steps,
         policy_network_train_steps=policy_net_train_steps,
@@ -1712,7 +1736,66 @@ if __name__ == "__main__":
         value_network_train_steps=val_train_steps,
         batch_size_value=batch_size_val,
         train_device=train_device,
-        reference_policy=ref_policy1,
+        save_policy_weights=True,
+        policy_network_layers=tuple(args.policy_network_layers),
+        regret_network_layers=tuple(args.regret_network_layers),
+        value_network_layers=tuple(args.value_network_layers),
+        num_val_fn_traversals=100,
+        learning_rate=args.learning_rate,
+        batch_size_average_policy=10000,
+        markov_soccer=False,
+        phantom_ttt=False,
+        dark_hex=False,
+        memory_capacity=int(1e5),
+        reinitialize_regret_networks=True,
+        reinitialize_value_network=True,
+        save_regret_networks=None,
+        append_legal_actions_mask=False,
+        save_average_policy_memories=None,
+        expl=1.0,
+        val_expl=0.01,
+        importance_sampling_threshold=100.,
+        importance_sampling=True,
+        clear_value_buffer=True,
+        val_bootstrap=False,
+        oshi_zumo=False,
+        reference_policy=ref_policy,
+        use_balanced_probs=False,
+        battleship=False,
+        starting_coins=8,
+        val_op_prob=0.,
+        infer_device='cpu',
+        debug_val=False,
+        play_against_random=False,
+        experiment_string=None,
+        all_actions=True,
+        random_policy_path=None,
     )
 
-    regret, pol_loss, convs, nodes = deep_cfr_solver.solve(save_path_convs=save_path)
+    import json
+    with open(os.path.join(save_path,'args.json'),'w') as js:
+        json.dump(vars(args),js,indent=2)
+    if os.path.exists(os.path.join(save_path,'_convs.npy')) and not args.recollect:
+        convs=np.load(os.path.join(save_path,'_convs.npy'))
+    else:
+        regret, pol_loss, convs, nodes = deep_cfr_solver.solve(save_path_convs=save_path)
+    iterations=np.arange(len(convs))*args.check_exploitability_every
+
+    np.save(os.path.join(save_path,'_iter_convs.npy'),np.stack((iterations,convs)))
+    s=game.new_initial_state()
+    while not s.is_terminal():
+        while s.is_chance_node():
+            outcomes=s.chance_outcomes()
+            a = np.random.choice([o for o,_ in outcomes], p=[prob for _,prob in outcomes])
+            s.apply_action(a)
+            print(f'sampled {a} from chance: {outcomes}')
+        if s.is_terminal():
+            break
+        policy=deep_cfr_solver.action_probabilities(s)
+        actions=list(policy.keys())
+        print(policy)
+        pol_vec=np.array([policy[ac] for ac in actions])
+        a = np.random.choice(actions, p=pol_vec/np.sum(pol_vec))
+        print(s)
+        print(f'sampled {a} from policy: {policy}')
+        s.apply_action(a)
