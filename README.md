@@ -25,5 +25,6 @@ Tested with python 3.10
 conda create --name ESCHER_CTE python=3.10 --yes
 conda activate ESCHER_CTE
 pip install uv
-uv pip install -r requirements.txt```
+uv pip install -r requirements.txt
+```
 
