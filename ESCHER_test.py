@@ -44,6 +44,11 @@ from open_spiel.python.algorithms import exploitability
 import pyspiel
 import time
 
+from nn_classes_nobuild import (
+    PolicyNetwork,
+    ValueNetwork,
+    RegretNetwork,
+)
 # The size of the shuffle buffer used to reshuffle part of the data each
 # epoch within one training iteration
 REGRET_TRAIN_SHUFFLE_SIZE = 100000
@@ -251,184 +256,6 @@ class ReservoirBuffer(object):
     def get_num_calls(self):
         return self._add_calls
 
-
-class SkipDense(tf.keras.layers.Layer):
-    """Dense Layer with skip connection."""
-
-    def __init__(self, units, **kwargs):
-        super().__init__(**kwargs)
-        self.hidden = tf.keras.layers.Dense(units, kernel_initializer="he_normal")
-
-    def call(self, x):
-        return self.hidden(x) + x
-
-
-class PolicyNetwork(tf.keras.Model):
-    """Implements the policy network as an MLP.
-
-    Implements the policy network as a MLP with skip connections in adjacent
-    layers with the same number of units, except for the last hidden connection
-    where a layer normalization is applied.
-    """
-
-    def __init__(self, input_size, policy_network_layers, num_actions, activation="leakyrelu", **kwargs):
-        super().__init__(**kwargs)
-        self._input_size = input_size
-        self._num_actions = num_actions
-        if activation == "leakyrelu":
-            self.activation = tf.keras.layers.LeakyReLU(alpha=0.2)
-        elif activation == "relu":
-            self.activation = tf.keras.layers.ReLU()
-        else:
-            self.activation = activation
-
-        self.softmax = tf.keras.layers.Softmax()
-
-        self.hidden = []
-        prevunits = 0
-        for units in policy_network_layers[:-1]:
-            if prevunits == units:
-                self.hidden.append(SkipDense(units))
-            else:
-                self.hidden.append(tf.keras.layers.Dense(units, kernel_initializer="he_normal"))
-            prevunits = units
-        self.normalization = tf.keras.layers.LayerNormalization()
-        self.lastlayer = tf.keras.layers.Dense(policy_network_layers[-1], kernel_initializer="he_normal")
-
-        self.out_layer = tf.keras.layers.Dense(num_actions)
-
-    @tf.function
-    def call(self, inputs):
-        """Applies Policy Network.
-
-        Args:
-            inputs: Tuple representing (info_state, legal_action_mask)
-
-        Returns:
-            Action probabilities
-        """
-        x, mask = inputs
-        for layer in self.hidden:
-            x = layer(x)
-            x = self.activation(x)
-
-        x = self.normalization(x)
-        x = self.lastlayer(x)
-        x = self.activation(x)
-        x = self.out_layer(x)
-        x = tf.where(mask == 1, x, -10e20)
-        x = self.softmax(x)
-        return x
-
-
-class RegretNetwork(tf.keras.Model):
-    """Implements the regret network as an MLP.
-
-    Implements the regret network as an MLP with skip connections in
-    adjacent layers with the same number of units, except for the last hidden
-    connection where a layer normalization is applied.
-    """
-
-    def __init__(self, input_size, regret_network_layers, num_actions, activation="leakyrelu", **kwargs):
-        super().__init__(**kwargs)
-        self._input_size = input_size
-        self._num_actions = num_actions
-        if activation == "leakyrelu":
-            self.activation = tf.keras.layers.LeakyReLU(alpha=0.2)
-        elif activation == "relu":
-            self.activation = tf.keras.layers.ReLU()
-        else:
-            self.activation = activation
-
-        self.hidden = []
-        prevunits = 0
-        for units in regret_network_layers[:-1]:
-            if prevunits == units:
-                self.hidden.append(SkipDense(units))
-            else:
-                self.hidden.append(tf.keras.layers.Dense(units, kernel_initializer="he_normal"))
-            prevunits = units
-        self.normalization = tf.keras.layers.LayerNormalization()
-        self.lastlayer = tf.keras.layers.Dense(regret_network_layers[-1], kernel_initializer="he_normal")
-
-        self.out_layer = tf.keras.layers.Dense(num_actions)
-
-    @tf.function
-    def call(self, inputs):
-        """Applies Regret Network.
-
-        Args:
-            inputs: Tuple representing (info_state, legal_action_mask)
-
-        Returns:
-            Cumulative regret for each info_state action
-        """
-        x, mask = inputs
-        for layer in self.hidden:
-            x = layer(x)
-            x = self.activation(x)
-
-        x = self.normalization(x)
-        x = self.lastlayer(x)
-        x = self.activation(x)
-        x = self.out_layer(x)
-        x = mask * x
-
-        return x
-
-
-class ValueNetwork(tf.keras.Model):
-    """Implements the history value network as an MLP.
-
-    Implements the history value network as an MLP with skip connections in
-    adjacent layers with the same number of units, except for the last hidden
-    connection where a layer normalization is applied.
-    """
-
-    def __init__(self, input_size, val_network_layers, activation="leakyrelu", **kwargs):
-        super().__init__(**kwargs)
-        self._input_size = input_size
-        if activation == "leakyrelu":
-            self.activation = tf.keras.layers.LeakyReLU(alpha=0.2)
-        elif activation == "relu":
-            self.activation = tf.keras.layers.ReLU()
-        else:
-            self.activation = activation
-
-        self.hidden = []
-        prevunits = 0
-        for units in val_network_layers[:-1]:
-            if prevunits == units:
-                self.hidden.append(SkipDense(units))
-            else:
-                self.hidden.append(tf.keras.layers.Dense(units, kernel_initializer="he_normal"))
-            prevunits = units
-        self.normalization = tf.keras.layers.LayerNormalization()
-        self.lastlayer = tf.keras.layers.Dense(val_network_layers[-1], kernel_initializer="he_normal")
-
-        self.out_layer = tf.keras.layers.Dense(1)
-
-    @tf.function
-    def call(self, inputs):
-        """Applies Value Network.
-
-        Args:
-            inputs: Tuple representing (info_state, legal_action_mask)
-
-        Returns:
-            Cumulative regret for each info_state action
-        """
-        x, mask = inputs
-        for layer in self.hidden:
-            x = layer(x)
-            x = self.activation(x)
-
-        x = self.normalization(x)
-        x = self.lastlayer(x)
-        x = self.activation(x)
-        x = self.out_layer(x)
-
-        return x
 
 
 class ESCHERSolver(policy.Policy):
@@ -1723,7 +1550,6 @@ if __name__ == "__main__":
     batch_size_val =args.batch_size_val
 
     ref_policy=None
-
     deep_cfr_solver = ESCHERSolver(
         game,
         num_traversals=int(num_traversals),
