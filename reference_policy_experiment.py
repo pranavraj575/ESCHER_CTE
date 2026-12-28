@@ -59,7 +59,7 @@ if __name__ == "__main__":
         print("saving convs to", convs_path)
 
     ref_policy = None
-    solver=None
+    solver = None
     if not args.plot and (TRIAL == "true_NE" or TRIAL == "true_NE_warm"):
         solver = pyspiel.CFRPlusSolver(game)
         print("solving game directly using pyspiel's CFR")
@@ -141,9 +141,9 @@ if __name__ == "__main__":
                     print("\t", reg)
                 if solver is not None:
                     print(
-                    "solved policy:",
-                    solver.average_policy().action_probabilities(sample_state),
-                )
+                        "solved policy:",
+                        solver.average_policy().action_probabilities(sample_state),
+                    )
                 print("convs", all_convs)
             quit()
     if args.plot:
@@ -160,8 +160,8 @@ if __name__ == "__main__":
                 )
             plt.xlabel("Epochs")
             plt.ylabel("exploitability (nash conv)")
-            plt.ylim((0,plt.ylim()[1]))
+            plt.ylim((0, plt.ylim()[1]))
         plt.legend()
         plt.savefig(args.plot)
-        #plt.show()
+        # plt.show()
         plt.close()
